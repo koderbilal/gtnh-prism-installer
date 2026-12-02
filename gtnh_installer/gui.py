@@ -18,8 +18,8 @@ from .install import JavaChoice, default_instance_name, default_java_major, dete
 from .prism import InstanceInfo, PrismPaths, detect_prism, list_instances, load_paths, minecraft_dir, read_instance
 from .theme import FG, TabView, apply_dark, center_on, dark_titlebar, style_text
 from .update import OPTIONAL_ITEMS, MigrationOptions, detect_user_mods, present_items, update_instance
-from .util import Cancelled, Reporter, platform_info
-from .versions import GtnhVersion, fetch_versions, upgrade_skips_major
+from .util import Cancelled, InstallerError, Reporter, platform_info
+from .versions import GtnhVersion, fetch_daily_versions, fetch_versions, upgrade_skips_major
 
 
 class App(tk.Tk):
@@ -32,6 +32,8 @@ class App(tk.Tk):
         self.minsize(760, 520)
 
         self.versions: list[GtnhVersion] = []
+        self.dailies: list[GtnhVersion] = []
+        self.daily_error = ""
         self.prism: Optional[PrismPaths] = None
         self._events: "queue.Queue[tuple]" = queue.Queue()
         self._busy = False
@@ -235,17 +237,39 @@ class App(tk.Tk):
     def reload_versions(self) -> None:
         self.progress_label.config(text=t("loading_versions"))
 
+        def work():
+            versions = fetch_versions()
+            try:
+                return versions, fetch_daily_versions(), ""
+            except InstallerError as e:  # daily builds are optional; keep the normal list usable
+                return versions, [], str(e)
+
         def done(result, error):
             self.progress_label.config(text="")
             if error:
                 self.log(f"{t('error')}: {error}")
                 messagebox.showerror(t("error"), str(error), parent=self)
                 return
-            self.versions = result  # type: ignore[assignment]
+            self.versions, self.dailies, self.daily_error = result  # type: ignore[misc]
+            if self.daily_error:
+                self.log(f"{t('error')}: {self.daily_error}")
             self.install_tab.fill_versions()
             self.update_tab.fill_versions()
 
-        self.run_bg(fetch_versions, done)
+        self.run_bg(work, done)
+
+    def daily_toggled(self, shown: bool, parent: tk.Misc) -> None:
+        if shown and not self.dailies and self.daily_error:
+            messagebox.showwarning(t("warning"), t("daily_unavailable", err=self.daily_error), parent=parent)
+
+    def visible_versions(self, show_beta: bool, show_daily: bool) -> list[GtnhVersion]:
+        vs = [v for v in self.versions if v.is_stable or show_beta]
+        if show_daily:
+            vs = sorted(vs + self.dailies, key=lambda v: v.release_date, reverse=True)
+        return vs
+
+    def confirm_daily(self, v: GtnhVersion, parent: tk.Misc) -> bool:
+        return not v.is_daily or messagebox.askyesno(t("warning"), t("daily_confirm", v=v.id), parent=parent)
 
 
 # ============================================================================== Java panel
@@ -592,7 +616,9 @@ class InstallTab(ttk.Frame):
         opts = ttk.Frame(self)
         opts.pack(fill="x", padx=6)
         self.show_beta = tk.BooleanVar(value=False)
+        self.show_daily = tk.BooleanVar(value=False)
         ttk.Checkbutton(opts, text=t("show_beta"), variable=self.show_beta, command=self.fill_versions).pack(side="left")
+        ttk.Checkbutton(opts, text=t("show_daily"), variable=self.show_daily, command=self._daily_toggled).pack(side="left", padx=(8, 0))
         ttk.Button(opts, text=t("refresh"), command=app.reload_versions).pack(side="left", padx=8)
         ttk.Button(opts, text=t("changelog"), command=self._open_changelog).pack(side="left")
 
@@ -620,7 +646,11 @@ class InstallTab(ttk.Frame):
 
     # ---
     def _visible(self) -> list[GtnhVersion]:
-        return [v for v in self.app.versions if v.is_stable or self.show_beta.get()]
+        return self.app.visible_versions(self.show_beta.get(), self.show_daily.get())
+
+    def _daily_toggled(self) -> None:
+        self.app.daily_toggled(self.show_daily.get(), self)
+        self.fill_versions()
 
     def fill_versions(self) -> None:
         self.tree.delete(*self.tree.get_children())
@@ -665,7 +695,7 @@ class InstallTab(ttk.Frame):
             return messagebox.showwarning(t("warning"), t("no_prism"), parent=self)
         if not v:
             return messagebox.showwarning(t("warning"), t("no_version"), parent=self)
-        if not self.java.confirm_compat():
+        if not self.java.confirm_compat() or not self.app.confirm_daily(v, self):
             return
         variant, name, java, keep = self.variant.get(), self.name.get().strip() or default_instance_name(v, self.variant.get()), self.java.choice(), self.keep_zip.get()
 
@@ -699,7 +729,11 @@ class UpdateTab(ttk.Frame):
         self.target_combo.grid(row=1, column=1, sticky="ew", padx=6)
         self.target_combo.bind("<<ComboboxSelected>>", lambda e: self._target_changed())
         self.show_beta = tk.BooleanVar(value=False)
-        ttk.Checkbutton(f, text=t("show_beta"), variable=self.show_beta, command=self.fill_versions).grid(row=1, column=2, sticky="w")
+        self.show_daily = tk.BooleanVar(value=False)
+        checks = ttk.Frame(f)
+        checks.grid(row=1, column=2, sticky="w")
+        ttk.Checkbutton(checks, text=t("show_beta"), variable=self.show_beta, command=self.fill_versions).pack(side="left")
+        ttk.Checkbutton(checks, text=t("show_daily"), variable=self.show_daily, command=self._daily_toggled).pack(side="left", padx=(8, 0))
         f.columnconfigure(1, weight=1)
 
         self.warn = ttk.Label(self, text="", foreground="#f5a524", wraplength=860, justify="left")
@@ -788,9 +822,13 @@ class UpdateTab(ttk.Frame):
         self._mods_toggled()
         self.fill_versions()
 
+    def _daily_toggled(self) -> None:
+        self.app.daily_toggled(self.show_daily.get(), self)
+        self.fill_versions()
+
     def fill_versions(self) -> None:
         inst = self.selected_instance()
-        vs = [v for v in self.app.versions if v.is_stable or self.show_beta.get()]
+        vs = self.app.visible_versions(self.show_beta.get(), self.show_daily.get())
         self._targets = vs
         self.target_combo["values"] = [f"{v.id}  ({v.release_date})" for v in vs]
         if not vs:
@@ -813,7 +851,7 @@ class UpdateTab(ttk.Frame):
         if not self._name_edited:
             self.name.set(default_instance_name(v, self.variant.get()))
         skip = bool(inst and upgrade_skips_major(inst.version, v.id))
-        self.warn.config(text=t("skip_major_warning") if skip else "")
+        self.warn.config(text=t("daily_warning") if v.is_daily else t("skip_major_warning") if skip else "")
         self.java.refresh_default()
 
     # --- extra mods
@@ -828,7 +866,7 @@ class UpdateTab(ttk.Frame):
         inst, v = self.selected_instance(), self.target()
         if not inst or not v:
             return
-        variant, versions = self.variant.get(), list(self.app.versions)
+        variant, versions = self.variant.get(), self.app.versions + self.app.dailies
         self.mods_count.config(text="…")
         self.mods_btn.config(state="disabled")
 
@@ -880,7 +918,7 @@ class UpdateTab(ttk.Frame):
             return messagebox.showwarning(t("warning"), t("no_instance"), parent=self)
         if not v:
             return messagebox.showwarning(t("warning"), t("no_version"), parent=self)
-        if not self.java.confirm_compat():
+        if not self.java.confirm_compat() or not self.app.confirm_daily(v, self):
             return
         opts = MigrationOptions(
             optional={k for k, var in self.opt_vars.items() if var.get()},

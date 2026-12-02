@@ -99,11 +99,11 @@ def _request(url: str, headers: Optional[dict] = None) -> urllib.request.Request
     return urllib.request.Request(url, headers=h)
 
 
-def fetch_bytes(url: str, timeout: float = 30, retries: int = 3) -> bytes:
+def fetch_bytes(url: str, timeout: float = 30, retries: int = 3, headers: Optional[dict] = None) -> bytes:
     last: Optional[Exception] = None
     for attempt in range(retries):
         try:
-            with urlopen(_request(url), timeout=timeout) as resp:
+            with urlopen(_request(url, headers), timeout=timeout) as resp:
                 return resp.read()
         except urllib.error.HTTPError as e:
             last = e
@@ -115,8 +115,8 @@ def fetch_bytes(url: str, timeout: float = 30, retries: int = 3) -> bytes:
     raise InstallerError(f"İstek başarısız / Request failed: {url} ({last})")
 
 
-def fetch_json(url: str, timeout: float = 30):
-    return json.loads(fetch_bytes(url, timeout).decode("utf-8"))
+def fetch_json(url: str, timeout: float = 30, headers: Optional[dict] = None):
+    return json.loads(fetch_bytes(url, timeout, headers=headers).decode("utf-8"))
 
 
 def hash_file(path: Path, algo: str = "sha256") -> str:

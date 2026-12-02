@@ -99,6 +99,35 @@ def test_install_then_update_migrates_user_data(server, tmp_path, monkeypatch):
     assert [i.name for i in list_instances(paths.instances_dir)] == ["GT New Horizons 2.8.0", "GT New Horizons 2.9.0"]
 
 
+def test_install_and_update_to_a_daily_build(server, tmp_path, monkeypatch, capsys):
+    base, prism_dir = _setup(server, tmp_path, monkeypatch)
+    root = tmp_path / "www"
+    tag = "daily-2026-12-02+867"
+    zip_name = f"GTNH-daily-2026-12-02+867-mmcprism-java17-26.zip"
+    make_pack(root / "Multi_mc_downloads" / zip_name, tag, ["gregtech-5.09.9.jar"])
+    (root / "daily.json").write_text(json.dumps([{
+        "tag_name": tag, "published_at": "2026-12-02T20:55:37Z", "html_url": "https://example/daily",
+        "assets": [{"name": zip_name, "browser_download_url": f"{base}/Multi_mc_downloads/{zip_name}"}],
+    }]))
+    monkeypatch.setenv("GTNH_DAILY_URL", f"{base}/daily.json")
+
+    assert cli.run(["list", "--daily"]) == 0
+    assert tag in capsys.readouterr().out
+
+    java = tmp_path / "jre" / "bin" / "java"
+    java.parent.mkdir(parents=True)
+    java.write_text("")
+    args = ["--prism-dir", str(prism_dir), "--java-path", str(java), "--ignore-java-compat"]
+    assert cli.run(["install", "2.8.0", *args]) == 0
+    old = prism_dir / "instances" / "GT New Horizons 2.8.0"
+    (old / ".minecraft" / "options.txt").write_text("fov:90")
+
+    assert cli.run(["update", "daily", "--from", old.name, *args]) == 0
+    new = prism_dir / "instances" / f"GT New Horizons {tag}"
+    assert (new / ".minecraft" / "mods" / "gregtech-5.09.9.jar").exists()
+    assert (new / ".minecraft" / "options.txt").read_text() == "fov:90"
+
+
 def test_skipping_a_major_version_is_refused(server, tmp_path, monkeypatch, capsys):
     base, prism_dir = _setup(server, tmp_path, monkeypatch)
     inst = prism_dir / "instances" / "GT New Horizons 2.6.1"

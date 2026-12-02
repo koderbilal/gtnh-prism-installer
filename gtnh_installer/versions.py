@@ -18,6 +18,9 @@ MANIFEST_URLS = (
     "https://api.github.com/repos/GTNewHorizons/GTNewHorizons.github.io/contents/public/versions.json",
 )
 
+# Daily builds are published as GitHub releases (kept for roughly two weeks) by the DreamAssemblerXXL workflow.
+DAILY_RELEASES_URL = "https://api.github.com/repos/GTNewHorizons/GTNH-Daily-Builds/releases?per_page=100"
+
 LTS_MAJORS = (8, 11, 17, 21, 25)
 
 
@@ -30,13 +33,16 @@ class GtnhVersion:
     java8_url: Optional[str]
     modern_url: Optional[str]
     changelog_url: Optional[str]
+    is_daily: bool = False
 
     @property
     def is_stable(self) -> bool:
-        return bool(re.fullmatch(r"\d+\.\d+\.\d+", self.id))
+        return not self.is_daily and bool(re.fullmatch(r"\d+\.\d+\.\d+", self.id))
 
     @property
     def channel(self) -> str:
+        if self.is_daily:
+            return "daily"
         return "stable" if self.is_stable else "beta"
 
     def url_for(self, variant: str) -> Optional[str]:
@@ -99,6 +105,54 @@ def fetch_versions() -> list[GtnhVersion]:
         except Exception as e:  # try the next mirror
             errors.append(f"- {url}\n  {type(e).__name__}: {e}")
     raise InstallerError("Sürüm listesi alınamadı / Could not fetch version list:\n" + "\n".join(errors))
+
+
+def parse_daily_releases(data: list) -> list[GtnhVersion]:
+    """Turn GTNH-Daily-Builds GitHub releases into versions; the Prism zips are the release assets."""
+    versions: list[GtnhVersion] = []
+    for rel in data:
+        if rel.get("draft"):
+            continue
+        java8_url = modern_url = None
+        max_java = 0
+        for asset in rel.get("assets") or []:
+            name, url = asset.get("name", ""), asset.get("browser_download_url")
+            if re.search(r"-mmcprism-java8\.zip$", name):
+                java8_url = url
+            elif m := re.search(r"-mmcprism-java(\d+)-(\d+)\.zip$", name):
+                modern_url, max_java = url, int(m.group(2))
+        if not (java8_url or modern_url):
+            continue
+        versions.append(
+            GtnhVersion(
+                id=rel["tag_name"],
+                title=rel.get("name") or rel["tag_name"],
+                release_date=(rel.get("published_at") or "")[:10].replace("-", "/"),
+                max_java=max_java or 21,
+                java8_url=java8_url,
+                modern_url=modern_url,
+                changelog_url=rel.get("html_url"),
+                is_daily=True,
+            )
+        )
+    versions.sort(key=lambda x: (x.release_date, _build_number(x.id)), reverse=True)
+    return versions
+
+
+def _build_number(version_id: str) -> int:
+    m = re.search(r"\+(\d+)$", version_id)
+    return int(m.group(1)) if m else 0
+
+
+def fetch_daily_versions() -> list[GtnhVersion]:
+    url = os.environ.get("GTNH_DAILY_URL") or DAILY_RELEASES_URL  # override for testing/mirrors
+    headers = {"Accept": "application/vnd.github+json"}
+    if token := os.environ.get("GITHUB_TOKEN"):  # lifts the anonymous rate limit
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        return parse_daily_releases(fetch_json(url, headers=headers))
+    except (InstallerError, ValueError, TypeError, KeyError) as e:
+        raise InstallerError(f"Günlük sürüm listesi alınamadı / Could not fetch daily builds: {e}")
 
 
 def major_minor(version_id: str) -> Optional[tuple[int, int]]:
