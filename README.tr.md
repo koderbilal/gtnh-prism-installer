@@ -18,6 +18,10 @@ GregTech: New Horizons (GTNH) sürümlerini listeleyip **Prism Launcher**'a kura
   İsteğe bağlı adımlar onay kutusudur: GregTech Pollution, ana menü müziği, Space Elevator animasyonu,
   lwjgl3ify tam ekran, Tesla Tower animasyonu, Tinkers klasik tezgah, InGameInfoXML, ServerUtilities,
   ek modlar, bellek ve JVM argümanları.
+- **Günlük sürümler:** Kur ve Yükselt sekmelerinde "Beta ve özel sürümleri göster"in yanındaki "Günlük sürümleri göster"i
+  işaretleyerek resmi [GTNH-Daily-Builds](https://github.com/GTNewHorizons/GTNH-Daily-Builds) sürümlerinden birini
+  kurabilir veya ona yükseltebilirsiniz. Günlük sürümler kararsızdır ve yalnızca son ~2 hafta saklanır; kurmadan önce
+  program onay ister.
 - Büyük sürüm atlama uyarısı (2.6 → 2.8 gibi); CLI'da `--force` gerekir.
 - Arayüz Türkçe/İngilizce (`--lang tr|en`, ya da `GTNH_LANG`).
 
@@ -26,8 +30,10 @@ GUI: `gtnh-prism-installer` (argümansız). CLI: `gtnh-prism-installer-cli`
 
 ```
 gtnh-prism-installer-cli list [--all]
+gtnh-prism-installer-cli list --daily
 gtnh-prism-installer-cli instances
 gtnh-prism-installer-cli java-list adoptium 21
+gtnh-prism-installer-cli install daily --java adoptium:25   # en yeni günlük sürüm
 gtnh-prism-installer-cli install 2.9.2 --java adoptium:25
 gtnh-prism-installer-cli update 2.9.2 --from "GT New Horizons 2.8.4" --java adoptium:25 --optional pollution,menu_music
 ```

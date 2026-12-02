@@ -13,7 +13,7 @@ from .install import JavaChoice, default_instance_name, detect_variant, install_
 from .prism import PrismPaths, detect_prism, list_instances, load_paths, minecraft_dir
 from .update import OPTIONAL_ITEMS, MigrationOptions, detect_user_mods, update_instance
 from .util import Cancelled, InstallerError, Reporter, platform_info
-from .versions import GtnhVersion, fetch_versions, upgrade_skips_major
+from .versions import GtnhVersion, fetch_daily_versions, fetch_versions, upgrade_skips_major
 
 
 def _reporter() -> Reporter:
@@ -45,7 +45,24 @@ def _version(versions: list[GtnhVersion], vid: str) -> GtnhVersion:
             return v
     if vid.lower() == "latest":
         return next(v for v in versions if v.is_stable)
-    raise InstallerError(f"Sürüm bulunamadı / unknown version: {vid} (see `list --all`)")
+    raise InstallerError(f"Sürüm bulunamadı / unknown version: {vid} (see `list --all` / `list --daily`)")
+
+
+def _wants_daily(vid: str) -> bool:
+    return vid.lower().startswith("daily")
+
+
+def _resolve_version(vid: str) -> tuple[GtnhVersion, list[GtnhVersion]]:
+    """Target version plus the release list (daily builds are only fetched when asked for)."""
+    versions = fetch_versions()
+    if not _wants_daily(vid):
+        return _version(versions, vid), versions
+    dailies = fetch_daily_versions()
+    if vid.lower() in ("daily", "latest-daily"):
+        if not dailies:
+            raise InstallerError("Günlük sürüm bulunamadı / no daily builds available")
+        return dailies[0], versions + dailies
+    return _version(dailies, vid), versions + dailies
 
 
 def _java_choice(args, prism: PrismPaths, reporter: Reporter) -> Optional[JavaChoice]:
@@ -78,6 +95,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = sub.add_parser("list", help="list GTNH versions")
     sp.add_argument("--all", action="store_true", help="include beta/special versions")
+    sp.add_argument("--daily", action="store_true", help="list daily builds instead (unstable, kept ~2 weeks)")
 
     sp = sub.add_parser("instances", help="list Prism instances")
     common(sp)
@@ -94,7 +112,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("install", help="install a version as a new instance")
     common(sp)
     java_args(sp)
-    sp.add_argument("version", help="e.g. 2.9.2 or 'latest'")
+    sp.add_argument("version", help="e.g. 2.9.2, 'latest', 'daily' (newest daily build) or a tag from `list --daily`")
     sp.add_argument("--java8-pack", action="store_true", help="use the Java 8 pack instead of the Java 17+ one")
     sp.add_argument("--name")
     sp.add_argument("--keep-zip", action="store_true")
@@ -102,7 +120,7 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("update", help="install a newer version and migrate data from an old instance")
     common(sp)
     java_args(sp)
-    sp.add_argument("version", help="target version, e.g. 2.9.2 or 'latest'")
+    sp.add_argument("version", help="target version, e.g. 2.9.2, 'latest', 'daily' or a tag from `list --daily`")
     sp.add_argument("--from", dest="old", required=True, help="old instance folder name")
     sp.add_argument("--java8-pack", action="store_true")
     sp.add_argument("--name")
@@ -140,6 +158,10 @@ def run(argv: Optional[list[str]] = None) -> int:
 
 def _dispatch(args) -> int:
     if args.cmd == "list":
+        if args.daily:
+            for v in fetch_daily_versions():
+                print(f"{v.id:<24} {v.release_date}  {v.channel:<6} Java<= {v.max_java}")
+            return 0
         for v in fetch_versions():
             if v.is_stable or args.all:
                 print(f"{v.id:<14} {v.release_date}  {v.channel:<6} Java<= {v.max_java}")
@@ -158,8 +180,7 @@ def _dispatch(args) -> int:
 
     prism = _prism(args)
     reporter = _reporter()
-    versions = fetch_versions()
-    target = _version(versions, args.version)
+    target, versions = _resolve_version(args.version)
     variant = "java8" if args.java8_pack else "modern"
     name = args.name or default_instance_name(target, variant)
 

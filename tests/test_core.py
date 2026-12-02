@@ -7,7 +7,7 @@ from pathlib import Path
 from gtnh_installer import javas
 from gtnh_installer.cfg import read_cfg, update_cfg
 from gtnh_installer.i18n import STRINGS
-from gtnh_installer.versions import parse_manifest, upgrade_skips_major
+from gtnh_installer.versions import parse_daily_releases, parse_manifest, upgrade_skips_major
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -31,6 +31,34 @@ def test_manifest_parsing_and_java_recommendations():
     assert versions["2.8.4"].recommended_majors("modern") == [25, 21, 17]
     assert not versions["2.9.0-RC-2"].is_stable
     assert versions["2.9.2"].changelog_url.startswith("https://github.com/GTNewHorizons/")
+
+
+def test_daily_release_parsing():
+    base = "https://github.com/GTNewHorizons/GTNH-Daily-Builds/releases/download/daily-2026-12-02%2B867"
+    release = lambda tag, published, names: {  # noqa: E731
+        "tag_name": tag, "name": f"GTNH {tag}", "published_at": published, "html_url": f"https://example/{tag}",
+        "assets": [{"name": n, "browser_download_url": f"{base}/{n}"} for n in names],
+    }
+    full = [
+        "GTNH-daily-2026-12-02+867-android-java17-26.mrpack",
+        "GTNH-daily-2026-12-02+867-mmcprism-java17-26.zip",
+        "GTNH-daily-2026-12-02+867-mmcprism-java8.zip",
+        "GTNH-daily-2026-12-02+867-server-java17-26.zip",
+    ]
+    data = [
+        release("daily-2026-12-01+866", "2026-12-01T10:00:00Z", full),
+        release("daily-2026-12-02+867", "2026-12-02T20:55:37Z", full),
+        release("daily-2026-12-02+866", "2026-12-02T08:00:00Z", full),
+        release("daily-no-pack", "2026-12-03T00:00:00Z", ["only-server.zip"]),
+    ]
+    versions = parse_daily_releases(data)
+    assert [v.id for v in versions] == ["daily-2026-12-02+867", "daily-2026-12-02+866", "daily-2026-12-01+866"]
+    v = versions[0]
+    assert v.is_daily and not v.is_stable and v.channel == "daily"
+    assert v.release_date == "2026/12/02" and v.max_java == 26
+    assert v.modern_url.endswith("mmcprism-java17-26.zip") and v.java8_url.endswith("mmcprism-java8.zip")
+    assert v.recommended_majors("modern") == [26, 25, 21, 17]
+    assert not upgrade_skips_major("2.8.4", v.id)
 
 
 def test_upgrade_skip_detection():
@@ -96,7 +124,7 @@ def test_every_gui_string_exists():
     from gtnh_installer.update import OPTIONAL_ITEMS
 
     assert all(f"opt_{i.id}" in STRINGS for i in OPTIONAL_ITEMS)
-    channel = {"channel_stable", "channel_beta"}
+    channel = {"channel_stable", "channel_beta", "channel_daily"}
     assert channel <= set(STRINGS)
 
 

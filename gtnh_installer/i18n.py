@@ -34,7 +34,18 @@ STRINGS: dict[str, tuple[str, str]] = {
     "col_java": ("En yüksek Java", "Max Java"),
     "channel_stable": ("Kararlı", "Stable"),
     "channel_beta": ("Beta/Özel", "Beta/Special"),
+    "channel_daily": ("Günlük", "Daily"),
     "show_beta": ("Beta ve özel sürümleri göster", "Show beta and special versions"),
+    "show_daily": ("Günlük sürümleri göster", "Show daily builds"),
+    "daily_unavailable": ("Günlük sürümler alınamadı:\n{err}", "Could not load daily builds:\n{err}"),
+    "daily_warning": (
+        "Günlük sürümler kararsızdır ve hata içerebilir; dünyalarınızı bozabilir. Yaklaşık 780 MB indirilir.",
+        "Daily builds are unstable and may corrupt your worlds. The download is about 780 MB.",
+    ),
+    "daily_confirm": (
+        "{v} bir günlük sürümdür. Kararsız olabilir ve dünyalarınıza zarar verebilir; önce yedek alın.\n\nDevam edilsin mi?",
+        "{v} is a daily build. It may be unstable and damage your worlds; back them up first.\n\nContinue?",
+    ),
     "refresh": ("Yenile", "Refresh"),
     "changelog": ("Değişiklik günlüğü", "Changelog"),
     "loading_versions": ("Sürümler yükleniyor…", "Loading versions…"),
