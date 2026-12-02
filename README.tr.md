@@ -55,3 +55,11 @@ GitHub Actions (`.github/workflows/build.yml`) test eder, Windows ve Linux çal�
 ## Notlar
 Adoptium ve Semeru kurulumları canlı test edildi. GTNH indirme sunucusu, Azul ve Mojang uçları
 geliştirme ortamından erişilemediği için sahte sunucu/fixture ile test edildi.
+
+## Katkıda bulunanlar / Teşekkür
+Günlük sürümler özelliği için şu projeler incelendi. Bu projelerden kod kopyalanmadı.
+- [Caedis/gtnh-daily-updater](https://github.com/Caedis/gtnh-daily-updater): günlük/deneysel sürüm güncelleyici (MIT)
+- [GTNH-Museum/gtnh-nightly-updater](https://github.com/GTNH-Museum/gtnh-nightly-updater): orijinal nightly güncelleyici (LGPL-3.0)
+- [GTNewHorizons/GTNH-Daily-Builds](https://github.com/GTNewHorizons/GTNH-Daily-Builds): günlük paketlerin indirildiği yer
+- [GTNewHorizons/DreamAssemblerXXL](https://github.com/GTNewHorizons/DreamAssemblerXXL): günlük paketleri derler
+- [GregTech: New Horizons](https://www.gtnewhorizons.com/) ve GTNH ekibi: modpack ve sürüm manifesti için

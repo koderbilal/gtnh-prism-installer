@@ -58,3 +58,11 @@ on a `v*` tag it attaches them to the release.
 ## Notes
 Adoptium and Semeru installs were tested live. The GTNH download server, Azul and Mojang endpoints were not
 reachable from the development environment, so they were tested with a mock server/fixtures.
+
+## Credits
+The daily builds feature was researched using these projects. No code was copied from them.
+- [Caedis/gtnh-daily-updater](https://github.com/Caedis/gtnh-daily-updater): daily/experimental updater (MIT)
+- [GTNH-Museum/gtnh-nightly-updater](https://github.com/GTNH-Museum/gtnh-nightly-updater): the original nightly updater (LGPL-3.0)
+- [GTNewHorizons/GTNH-Daily-Builds](https://github.com/GTNewHorizons/GTNH-Daily-Builds): where the daily build packs are downloaded from
+- [GTNewHorizons/DreamAssemblerXXL](https://github.com/GTNewHorizons/DreamAssemblerXXL): builds the daily packs
+- [GregTech: New Horizons](https://www.gtnewhorizons.com/) and the GTNH team, for the modpack and its release manifest
